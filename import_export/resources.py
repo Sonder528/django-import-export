@@ -45,6 +45,7 @@ class Diff:
         self.left = Diff._read_field_values(resource, instance)
         self.right = []
         self.new = new
+        self._field_names = Diff._get_field_names(resource)
 
     def compare_with(self, resource, instance):
         self.right = Diff._read_field_values(resource, instance)
@@ -62,9 +63,31 @@ class Diff:
             data.append(html)
         return data
 
+    def as_dict(self):
+        changes = []
+        for i, (field_name, v1, v2) in enumerate(zip(self._field_names, self.left, self.right)):
+            if self.new:
+                if v2 is not None and v2 != "":
+                    changes.append({
+                        "field": field_name,
+                        "old": None,
+                        "new": v2,
+                    })
+            elif v1 != v2:
+                changes.append({
+                    "field": field_name,
+                    "old": v1,
+                    "new": v2,
+                })
+        return changes
+
     @classmethod
     def _read_field_values(cls, resource, instance):
         return [f.export(instance) for f in resource.get_import_fields()]
+
+    @classmethod
+    def _get_field_names(cls, resource):
+        return [f.column_name for f in resource.get_import_fields()]
 
 
 class Resource(metaclass=DeclarativeMetaclass):
@@ -764,8 +787,10 @@ class Resource(metaclass=DeclarativeMetaclass):
                     if not new:
                         row_result.original = original
 
-            if not skip_diff and not self._meta.skip_html_diff:
-                row_result.diff = diff.as_html()
+            if not skip_diff:
+                if not self._meta.skip_html_diff:
+                    row_result.diff = diff.as_html()
+                row_result.diff_changes = diff.as_dict()
             self.after_import_row(row, row_result, **kwargs)
 
         except ValidationError as e:

@@ -143,6 +143,41 @@ class RowResult:
             except Exception as e:
                 logger.debug(_("call to force_str() on instance failed: %s" % str(e)))
 
+    def to_dict(self):
+        result = {
+            "import_type": self.import_type,
+            "object_id": self.object_id,
+            "object_repr": self.object_repr,
+            "row_values": self.row_values.copy() if self.row_values else {},
+            "is_valid": self.is_valid(),
+        }
+
+        if self.errors:
+            result["errors"] = [
+                {
+                    "message": str(e.error),
+                    "traceback": e.traceback if hasattr(e, "traceback") else None,
+                }
+                for e in self.errors
+            ]
+
+        if self.validation_error:
+            try:
+                error_dict = self.validation_error.message_dict
+            except AttributeError:
+                error_dict = {NON_FIELD_ERRORS: self.validation_error.messages}
+            result["validation_errors"] = {
+                "field_specific": {
+                    k: v for k, v in error_dict.items() if k != NON_FIELD_ERRORS
+                },
+                "non_field_specific": error_dict.get(NON_FIELD_ERRORS, []),
+            }
+
+        if hasattr(self, "diff_changes") and self.diff_changes:
+            result["diff_changes"] = self.diff_changes
+
+        return result
+
 
 class InvalidRow:
     """A row that resulted in one or more ``ValidationError``
@@ -186,6 +221,14 @@ class InvalidRow:
             f"error_count={self.error_count})>"
         )
 
+    def to_dict(self):
+        return {
+            "row_number": self.number,
+            "error_count": self.error_count,
+            "field_specific_errors": self.field_specific_errors,
+            "non_field_specific_errors": self.non_field_specific_errors,
+        }
+
 
 class ErrorRow:
     """A row that resulted in one or more errors being raised during import."""
@@ -195,6 +238,18 @@ class ErrorRow:
         self.number = number
         #: A list of errors associated with the row
         self.errors = errors
+
+    def to_dict(self):
+        return {
+            "row_number": self.number,
+            "errors": [
+                {
+                    "message": str(e.error),
+                    "traceback": e.traceback if hasattr(e, "traceback") else None,
+                }
+                for e in self.errors
+            ],
+        }
 
 
 class Result:
@@ -273,3 +328,21 @@ class Result:
 
     def __iter__(self):
         return iter(self.rows)
+
+    def to_dict(self):
+        return {
+            "totals": dict(self.totals),
+            "total_rows": self.total_rows,
+            "has_errors": self.has_errors(),
+            "has_validation_errors": self.has_validation_errors(),
+            "base_errors": [
+                {
+                    "message": str(e.error),
+                    "traceback": e.traceback if hasattr(e, "traceback") else None,
+                }
+                for e in self.base_errors
+            ],
+            "rows": [r.to_dict() for r in self.rows],
+            "invalid_rows": [r.to_dict() for r in self.invalid_rows],
+            "error_rows": [r.to_dict() for r in self.error_rows],
+        }
