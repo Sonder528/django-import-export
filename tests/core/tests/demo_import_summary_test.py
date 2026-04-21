@@ -62,72 +62,31 @@ class ImportSummaryDemoTest(TestCase):
         result = resource.import_data(dataset, dry_run=True, raise_errors=False)
         summary = result.to_dict()
 
-        print("\n" + "=" * 80)
-        print("result.to_dict() 原始输出")
-        print("=" * 80)
-
-        print("\n[1] totals 总计数:")
-        print("    " + json.dumps(summary["totals"], indent=4, ensure_ascii=False))
-
-        print("\n[2] total_rows 总行数: " + str(summary["total_rows"]))
-        print("\n[3] has_errors: " + str(summary["has_errors"]))
-        print("\n[4] has_validation_errors: " + str(summary["has_validation_errors"]))
-
-        print("\n[5] rows 各行状态 (共 " + str(len(summary["rows"])) + " 行):")
-        for i, row in enumerate(summary["rows"], 1):
-            print(f"\n  行 {i}:")
-            print(f"    import_type: {row['import_type']}")
-            print(f"    is_valid: {row['is_valid']}")
-            if row.get('object_repr'):
-                print(f"    object_repr: {row['object_repr']}")
-            if row.get('diff_changes'):
-                print(f"    diff_changes ({len(row['diff_changes'])} 个字段变更):")
-                for c in row['diff_changes']:
-                    print(f"      - {c['field']}: {repr(c['old'])} -> {repr(c['new'])}")
-            if row.get('validation_errors'):
-                print(f"    validation_errors:")
-                print(f"      field_specific: {row['validation_errors']['field_specific']}")
-                print(f"      non_field_specific: {row['validation_errors']['non_field_specific']}")
+        for row in summary["rows"]:
             if row.get('errors'):
-                print(f"    errors ({len(row['errors'])} 个):")
                 for e in row['errors']:
-                    print(f"      - message: {e['message']}")
-
-        print("\n[6] invalid_rows 校验失败的行 (共 " + str(len(summary["invalid_rows"])) + " 行):")
-        for i, inv in enumerate(summary["invalid_rows"], 1):
-            print(f"\n  校验失败行 {i}:")
-            print(f"    row_number: {inv['row_number']}")
-            print(f"    error_count: {inv['error_count']}")
-            print(f"    field_specific_errors: {inv['field_specific_errors']}")
-
-        print("\n[7] error_rows 报错的行 (共 " + str(len(summary["error_rows"])) + " 行):")
-        for i, err_row in enumerate(summary["error_rows"], 1):
-            print(f"\n  报错行 {i}:")
-            print(f"    row_number: {err_row['row_number']}")
+                    if 'traceback' in e:
+                        e['traceback'] = "(traceback omitted)"
+        for err_row in summary["error_rows"]:
             for e in err_row['errors']:
-                print(f"    - message: {e['message']}")
-
-        print("\n" + "=" * 80)
-        print("完整 JSON (可直接用 json.loads 解析):")
-        print("=" * 80)
+                if 'traceback' in e:
+                    e['traceback'] = "(traceback omitted)"
 
         def default_serializer(obj):
             if isinstance(obj, Decimal):
                 return str(obj)
             return str(obj)
 
-        for row in summary["rows"]:
-            if row.get('errors'):
-                for e in row['errors']:
-                    if 'traceback' in e:
-                        e['traceback'] = "(已省略，完整版本保留)"
-        for err_row in summary["error_rows"]:
-            for e in err_row['errors']:
-                if 'traceback' in e:
-                    e['traceback'] = "(已省略，完整版本保留)"
+        print("\n" + "=" * 80)
+        print("=== result.to_dict() 完整结构化输出 (可直接复制使用) ===")
+        print("=" * 80 + "\n")
 
         json_output = json.dumps(summary, indent=2, default=default_serializer, ensure_ascii=False)
         print(json_output)
+
+        print("\n" + "=" * 80)
+        print("=== 输出结束 ===")
+        print("=" * 80)
 
         self.assertEqual(summary['total_rows'], 7)
         self.assertEqual(summary['totals']['new'], 2)
